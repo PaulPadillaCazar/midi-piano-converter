@@ -42,6 +42,9 @@ The OMR layer uses a pluggable `OMRAdapter` interface (`src/midi_piano_converter
 # Opt out of multi-track MIDI if you only want separate RH/LH/both files
 .venv/bin/piano-omr convert path/to/input.pdf -o ./output --no-multitrack
 
+# Auto-generate ergonomic 1–5 <fingering> tags on missing notes in the retained MusicXML
+.venv/bin/piano-omr convert path/to/input.pdf -o ./output --auto-fingering
+
 # Re-export MIDIs after editing the retained .musicxml in MuseScore
 .venv/bin/piano-omr reexport ./output/input.musicxml --include-expression
 ```

@@ -14,7 +14,12 @@ from .config import AppConfig, load_config
 from .models import JobOptions, ParsedScore, RunSummary, WarningItem
 from .omr import OMRCancelledError, OMRRegistry, default_registry, resolve_route
 from .preprocess import PreprocessOptions, normalize_sheet_image, rasterize_pdf
-from .symbolic import export_midis, load_musicxml, split_score
+from .symbolic import (
+    annotate_musicxml_with_fingerings,
+    export_midis,
+    load_musicxml,
+    split_score,
+)
 
 
 def inspect_musicxml(input_path: Path, expand_repeats: bool = True) -> ParsedScore:
@@ -55,8 +60,32 @@ def convert_musicxml(
         options=options,
     )
 
+    fingerings_added = 0
+    extra_note_warnings: list[WarningItem] = []
+    if options.auto_fingering:
+        fingerings_added = annotate_musicxml_with_fingerings(
+            artifacts.musicxml_path,
+            applied_mapping,
+        )
+        if fingerings_added > 0:
+            extra_note_warnings.append(
+                WarningItem(
+                    code="auto_fingering_applied",
+                    message=(
+                        f"Added {fingerings_added} auto-generated fingering(s) to "
+                        f"{artifacts.musicxml_path.name} (existing written fingerings preserved)."
+                    ),
+                    severity="info",
+                )
+            )
+
     elapsed = elapsed_offset + (time.perf_counter() - start)
-    all_warnings = list(extra_warnings or []) + list(parsed.warnings) + list(split_warnings)
+    all_warnings = (
+        list(extra_warnings or [])
+        + list(parsed.warnings)
+        + list(split_warnings)
+        + extra_note_warnings
+    )
     first_ts = parsed.timeline.time_signatures[0]
     first_key = parsed.timeline.key_signatures[0]
     first_tempo = parsed.timeline.tempos[0]
@@ -83,6 +112,7 @@ def convert_musicxml(
         warnings=all_warnings,
         elapsed_seconds=elapsed,
         logs=logs,
+        fingerings_added=fingerings_added,
     )
 
 
@@ -197,6 +227,7 @@ def convert_input(
             include_expression=options.include_expression,
             neutral_velocity=options.neutral_velocity,
             export_multitrack=options.export_multitrack,
+            auto_fingering=options.auto_fingering,
             staff_mapping=options.staff_mapping,
             single_staff_fallback=options.single_staff_fallback,
             ticks_per_beat=options.ticks_per_beat,

@@ -66,6 +66,7 @@ def _print_summary_text(summary: RunSummary) -> None:
     print(
         f"Opts:   expand_repeats={summary.expanded_repeats}  "
         f"include_expression={summary.include_expression}  "
+        f"fingerings_added={summary.fingerings_added}  "
         f"elapsed={summary.elapsed_seconds:.3f}s"
     )
     print("Outputs:")
@@ -117,6 +118,12 @@ def _add_conversion_options(
         action=argparse.BooleanOptionalAction,
         default=True,
         help="Also export <song_name>_multitrack.mid (MIDI Type 1; default: true).",
+    )
+    parser.add_argument(
+        "--auto-fingering",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Inject ergonomic 1-5 <fingering> tags into missing notes in the retained MusicXML.",
     )
     parser.add_argument(
         "--single-staff-fallback",
@@ -255,6 +262,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 include_expression=args.include_expression,
                 neutral_velocity=args.neutral_velocity,
                 export_multitrack=args.multitrack,
+                auto_fingering=args.auto_fingering,
                 staff_mapping=staff_mapping,
                 single_staff_fallback=args.single_staff_fallback,
             )
@@ -267,6 +275,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 include_expression=args.include_expression,
                 neutral_velocity=args.neutral_velocity,
                 export_multitrack=args.multitrack,
+                auto_fingering=args.auto_fingering,
                 staff_mapping=staff_mapping,
                 single_staff_fallback=args.single_staff_fallback,
                 engine=args.engine,

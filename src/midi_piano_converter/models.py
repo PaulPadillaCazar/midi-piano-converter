@@ -152,6 +152,7 @@ class JobOptions:
     include_expression: bool = False
     neutral_velocity: int = 80
     export_multitrack: bool = True
+    auto_fingering: bool = False
     staff_mapping: StaffMapping | None = None
     single_staff_fallback: Literal["none", "heuristic"] = "none"
     ticks_per_beat: int = 480
@@ -198,6 +199,7 @@ class RunSummary:
     elapsed_seconds: float
     logs: str = ""
     input_mode: str = "musicxml"
+    fingerings_added: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -219,6 +221,7 @@ class RunSummary:
             "has_pedal": self.has_pedal,
             "expanded_repeats": self.expanded_repeats,
             "include_expression": self.include_expression,
+            "fingerings_added": self.fingerings_added,
             "warnings": [w.to_dict() for w in self.warnings],
             "elapsed_seconds": round(self.elapsed_seconds, 4),
             "logs": self.logs,

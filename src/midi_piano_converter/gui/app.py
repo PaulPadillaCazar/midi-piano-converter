@@ -156,7 +156,15 @@ class MainWindow(QMainWindow):
             "Only applies when a score has just 1 staff. Uses voice ranking or pitch-continuity "
             "estimation instead of a fixed C4 split; always review the output carefully."
         )
-        opts_grid.addWidget(self.heuristic_fallback_cb, 3, 0, 1, 4)
+        opts_grid.addWidget(self.heuristic_fallback_cb, 3, 0, 1, 2)
+
+        self.auto_fingering_cb = QCheckBox("Auto-generate missing fingerings (1–5) in MusicXML")
+        self.auto_fingering_cb.setChecked(False)
+        self.auto_fingering_cb.setToolTip(
+            "Writes ergonomic 1–5 <fingering> tags into the retained MusicXML while preserving "
+            "any human-written fingerings. Visible in MuseScore and PianoFlow."
+        )
+        opts_grid.addWidget(self.auto_fingering_cb, 3, 2, 1, 2)
         root.addWidget(opts_group)
 
         # --- Detected Staves & Override ---
@@ -342,6 +350,7 @@ class MainWindow(QMainWindow):
             expand_repeats=self.expand_repeats_cb.isChecked(),
             include_expression=self.include_expression_cb.isChecked(),
             export_multitrack=self.multitrack_cb.isChecked(),
+            auto_fingering=self.auto_fingering_cb.isChecked(),
             staff_mapping=mapping,
             single_staff_fallback="heuristic" if self.heuristic_fallback_cb.isChecked() else "none",
             engine=self.engine_combo.currentData(),
@@ -506,7 +515,7 @@ class MainWindow(QMainWindow):
             f"Measures:        {summary.measure_count}   (duration={summary.total_duration_ql:.2f} ql)",
             f"Notes per hand:  RH={summary.rh_note_count}   |   LH={summary.lh_note_count}",
             f"Markings found:  dynamics={'yes' if summary.has_dynamics else 'no'}   |   sustain pedal={'yes' if summary.has_pedal else 'no'}",
-            f"Options applied: expand_repeats={summary.expanded_repeats}   |   include_expression={summary.include_expression}",
+            f"Options applied: expand_repeats={summary.expanded_repeats}   |   include_expression={summary.include_expression}   |   fingerings_added={summary.fingerings_added}",
             f"Elapsed time:    {summary.elapsed_seconds:.3f} s",
             "",
             "Exported files:",
