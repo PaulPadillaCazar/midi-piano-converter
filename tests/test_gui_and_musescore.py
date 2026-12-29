@@ -148,3 +148,45 @@ def test_settings_dialog_persists_config(qapp: QApplication, tmp_path: Path) -> 
     assert reloaded.homr_device == "gpu"
     assert reloaded.pdf_dpi == 300
     assert reloaded.musescore_command == ["flatpak", "run", "org.musescore.MuseScore"]
+
+
+def test_gui_shows_busy_progress_logs_and_cancel_immediately(qapp: QApplication, tmp_path: Path) -> None:
+    win = MainWindow(config_path=tmp_path / "config.json")
+    win.show()
+    qapp.processEvents()
+    win.output_dir_edit.setText(str(tmp_path / "out"))
+    win.set_input_file(FIXTURE)
+    if win._inspect_worker is not None:
+        win._inspect_worker.wait(5000)
+        qapp.processEvents()
+
+    def slow_convert(input_path, options, config=None, log_callback=None, cancel_event=None):
+        if log_callback:
+            log_callback("step 1: starting")
+        deadline = time.monotonic() + 0.35
+        while time.monotonic() < deadline:
+            if cancel_event is not None and cancel_event.is_set():
+                from midi_piano_converter.omr import OMRCancelledError
+                raise OMRCancelledError("cancelled", engine="stub")
+            time.sleep(0.02)
+        from midi_piano_converter.pipeline import convert_musicxml
+        return convert_musicxml(input_path, options)
+
+    with patch("midi_piano_converter.gui.workers.convert_input", side_effect=slow_convert):
+        win.start_conversion()
+        # Immediately after clicking Convert (before worker even completes):
+        assert win.progress_bar.isVisible() is True
+        assert win.convert_btn.isEnabled() is False
+        assert win.convert_btn.text() == "Converting..."
+        assert win.cancel_btn.isVisible() is True
+        assert win.tabs.currentIndex() == 1  # Processing Logs tab
+
+        _wait_for_worker(qapp, win)
+
+    assert win.progress_bar.isVisible() is False
+    assert win.convert_btn.isEnabled() is True
+    assert win.convert_btn.text() == "Convert"
+    assert win.cancel_btn.isVisible() is False
+    assert win.tabs.currentIndex() == 0  # Switched back to Run Summary
+    assert "step 1: starting" in win.logs_text.toPlainText()
+    win.close()

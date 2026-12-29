@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal
 
 from ..config import AppConfig
 from ..models import JobOptions
+from ..omr import OMRCancelledError
 from ..pipeline import convert_input, convert_musicxml, inspect_musicxml
 
 
@@ -35,6 +37,7 @@ class ConversionWorker(QThread):
 
     log_line = Signal(str)
     completed = Signal(object)  # RunSummary
+    cancelled = Signal()
     failed = Signal(str)
 
     def __init__(
@@ -50,6 +53,11 @@ class ConversionWorker(QThread):
         self.options = options
         self.config = config
         self.reexport_only = reexport_only
+        self._cancel_event = threading.Event()
+
+    def cancel(self) -> None:
+        """Request cooperative cancellation of the running conversion."""
+        self._cancel_event.set()
 
     def run(self) -> None:
         try:
@@ -67,7 +75,13 @@ class ConversionWorker(QThread):
                     options=self.options,
                     config=self.config,
                     log_callback=self.log_line.emit,
+                    cancel_event=self._cancel_event,
                 )
-            self.completed.emit(summary)
+            if self._cancel_event.is_set():
+                self.cancelled.emit()
+            else:
+                self.completed.emit(summary)
+        except OMRCancelledError:
+            self.cancelled.emit()
         except Exception as exc:
             self.failed.emit(str(exc))

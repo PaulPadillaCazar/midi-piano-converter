@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import shutil
+import sys
+import threading
+import time
 from pathlib import Path
 from typing import Callable
 from unittest.mock import patch
@@ -18,11 +21,13 @@ from midi_piano_converter.omr import (
     HomrAdapter,
     OMRAdapter,
     OMRAvailability,
+    OMRCancelledError,
     OMRError,
     OMRRegistry,
     OMRResult,
     OMRTimeoutError,
     resolve_route,
+    run_subprocess,
 )
 from midi_piano_converter.pipeline import convert_input
 
@@ -91,6 +96,7 @@ def test_audiveris_adapter_flags_and_multiple_movements(tmp_path: Path) -> None:
         env: dict[str, str] | None = None,
         timeout_seconds: int = 600,
         log_callback: Callable[[str], None] | None = None,
+        cancel_event: threading.Event | None = None,
     ) -> tuple[str, float]:
         captured_cmd.extend(command)
         out_idx = command.index("-output") + 1
@@ -233,3 +239,30 @@ def test_resolve_route_and_pluggable_registry_end_to_end(tmp_path: Path) -> None
     assert "score-reader" in summary.logs
     # Temp .omr_work directory should be cleaned up automatically.
     assert not (out_dir / ".omr_work").exists()
+
+
+def test_run_subprocess_cancel_event_terminates_cleanly() -> None:
+    cancel = threading.Event()
+    logs: list[str] = []
+
+    def _trigger_cancel() -> None:
+        time.sleep(0.35)
+        cancel.set()
+
+    t = threading.Thread(target=_trigger_cancel)
+    t.start()
+    try:
+        start = time.monotonic()
+        with pytest.raises(OMRCancelledError):
+            run_subprocess(
+                engine="test-cancel",
+                command=[sys.executable, "-c", "import time; print('started'); time.sleep(30)"],
+                timeout_seconds=10,
+                log_callback=logs.append,
+                cancel_event=cancel,
+            )
+        elapsed = time.monotonic() - start
+        assert elapsed < 5.0
+        assert any("started" in line for line in logs)
+    finally:
+        t.join(timeout=2.0)

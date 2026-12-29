@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import threading
 from pathlib import Path
 from typing import Callable
 
@@ -75,6 +76,7 @@ class HomrAdapter(OMRAdapter):
         work_dir: Path,
         timeout_seconds: int = 600,
         log_callback: Callable[[str], None] | None = None,
+        cancel_event: threading.Event | None = None,
     ) -> OMRResult:
         if not input_paths:
             raise OMRError("homr received no input image paths.", engine=self.name)
@@ -120,6 +122,7 @@ class HomrAdapter(OMRAdapter):
             cwd=work_dir,
             timeout_seconds=timeout_seconds,
             log_callback=log_callback,
+            cancel_event=cancel_event,
         )
 
         first_stem = staged_images[0].stem

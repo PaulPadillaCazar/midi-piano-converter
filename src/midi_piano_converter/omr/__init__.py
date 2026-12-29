@@ -4,6 +4,7 @@ from .audiveris import AudiverisAdapter
 from .base import (
     OMRAdapter,
     OMRAvailability,
+    OMRCancelledError,
     OMRError,
     OMRResult,
     OMRTimeoutError,
@@ -28,6 +29,7 @@ __all__ = [
     "HomrAdapter",
     "OMRAdapter",
     "OMRAvailability",
+    "OMRCancelledError",
     "OMRError",
     "OMRRegistry",
     "OMRResult",

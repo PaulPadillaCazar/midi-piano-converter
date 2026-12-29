@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import inspect
 import shutil
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -10,7 +12,7 @@ from typing import Callable
 
 from .config import AppConfig, load_config
 from .models import JobOptions, ParsedScore, RunSummary, WarningItem
-from .omr import OMRRegistry, default_registry, resolve_route
+from .omr import OMRCancelledError, OMRRegistry, default_registry, resolve_route
 from .preprocess import PreprocessOptions, normalize_sheet_image, rasterize_pdf
 from .symbolic import export_midis, load_musicxml, split_score
 
@@ -90,6 +92,7 @@ def convert_input(
     config: AppConfig | None = None,
     registry: OMRRegistry | None = None,
     log_callback: Callable[[str], None] | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> RunSummary:
     """Convert MusicXML, PDF (clean/scanned), or photo inputs into synchronized MIDI exports."""
     total_start = time.perf_counter()
@@ -136,6 +139,9 @@ def convert_input(
     try:
         omr_inputs: list[Path] = [input_path]
 
+        if cancel_event is not None and cancel_event.is_set():
+            raise OMRCancelledError("Conversion cancelled by user.", engine=route.engine)
+
         if route.needs_pdf_rasterize:
             _log(f"Rasterizing PDF at {options.pdf_dpi} DPI via pdftoppm...")
             pages = rasterize_pdf(
@@ -152,6 +158,8 @@ def convert_input(
             norm_dir.mkdir(parents=True, exist_ok=True)
             normalized: list[Path] = []
             for idx, page_path in enumerate(omr_inputs, start=1):
+                if cancel_event is not None and cancel_event.is_set():
+                    raise OMRCancelledError("Conversion cancelled by user.", engine=route.engine)
                 norm_out = norm_dir / f"page_{idx:03d}.png"
                 prep_opts = PreprocessOptions(
                     enable_perspective=route.enable_perspective,
@@ -166,12 +174,19 @@ def convert_input(
                 normalized.append(norm_out)
             omr_inputs = normalized
 
-        omr_result = adapter.run(
-            input_paths=omr_inputs,
-            work_dir=work_dir / "omr",
-            timeout_seconds=options.omr_timeout_seconds,
-            log_callback=_log,
-        )
+        run_kwargs: dict[str, object] = {
+            "input_paths": omr_inputs,
+            "work_dir": work_dir / "omr",
+            "timeout_seconds": options.omr_timeout_seconds,
+            "log_callback": _log,
+        }
+        # Stay backwards-compatible with custom adapters whose run() lacks cancel_event.
+        sig = inspect.signature(adapter.run)
+        if "cancel_event" in sig.parameters or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+        ):
+            run_kwargs["cancel_event"] = cancel_event
+        omr_result = adapter.run(**run_kwargs)  # type: ignore[arg-type]
         extra_warnings.extend(omr_result.warnings)
 
         # Ensure retained MusicXML & MIDI exports use the original song_name (not page_001).

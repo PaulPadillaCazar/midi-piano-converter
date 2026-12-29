@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import threading
 import uuid
 from pathlib import Path
 from typing import Callable
@@ -102,6 +103,7 @@ class AudiverisAdapter(OMRAdapter):
         work_dir: Path,
         timeout_seconds: int = 600,
         log_callback: Callable[[str], None] | None = None,
+        cancel_event: threading.Event | None = None,
     ) -> OMRResult:
         if not input_paths:
             raise OMRError("Audiveris received no input files.", engine=self.name)
@@ -158,6 +160,7 @@ class AudiverisAdapter(OMRAdapter):
             cwd=work_dir,
             timeout_seconds=timeout_seconds,
             log_callback=log_callback,
+            cancel_event=cancel_event,
         )
 
         outputs = _discover_musicxml_outputs(out_dir)

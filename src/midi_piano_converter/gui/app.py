@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import sys
+import time
 from pathlib import Path
 from typing import Sequence
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QDragEnterEvent, QDropEvent, QFont
 from PySide6.QtWidgets import (
     QApplication,
@@ -62,6 +63,14 @@ class MainWindow(QMainWindow):
         self.last_summary: RunSummary | None = None
         self._worker: ConversionWorker | None = None
         self._inspect_worker: InspectWorker | None = None
+        self._last_inspected_path: Path | None = None
+        self._busy = False
+        self._job_start_time = 0.0
+        self._job_label = "Converting score..."
+        self._cancelling = False
+        self._elapsed_timer = QTimer(self)
+        self._elapsed_timer.setInterval(1000)
+        self._elapsed_timer.timeout.connect(self._update_elapsed_status)
 
         self._build_ui()
         self._update_action_states()
@@ -165,6 +174,11 @@ class MainWindow(QMainWindow):
         self.convert_btn.clicked.connect(self.start_conversion)
         action_row.addWidget(self.convert_btn)
 
+        self.cancel_btn = QPushButton("Cancel")
+        self.cancel_btn.setVisible(False)
+        self.cancel_btn.clicked.connect(self.cancel_conversion)
+        action_row.addWidget(self.cancel_btn)
+
         self.open_musescore_btn = QPushButton("Open in MuseScore")
         self.open_musescore_btn.clicked.connect(self.open_current_in_musescore)
         action_row.addWidget(self.open_musescore_btn)
@@ -242,13 +256,17 @@ class MainWindow(QMainWindow):
         self.last_summary = None
         if path.suffix.lower() in MUSICXML_EXTS and path.exists():
             self.active_musicxml_path = path
+            self._last_inspected_path = path.resolve()
             self._start_inspect(path)
         else:
             self.active_musicxml_path = None
+            self._last_inspected_path = None
             self.staff_mapper.clear("Staves will appear after OMR conversion completes.")
         self._update_action_states()
 
     def _on_input_edited(self) -> None:
+        if self._is_busy():
+            return
         raw = self.input_edit.text().strip()
         if not raw:
             return
@@ -256,10 +274,15 @@ class MainWindow(QMainWindow):
         if not self.song_name_edit.text().strip():
             self.song_name_edit.setText(p.stem)
         if p.suffix.lower() in MUSICXML_EXTS and p.exists():
+            resolved = p.resolve()
+            if self._last_inspected_path == resolved:
+                return
             self.active_musicxml_path = p
+            self._last_inspected_path = resolved
             self._start_inspect(p)
         else:
             self.active_musicxml_path = None
+            self._last_inspected_path = None
         self._update_action_states()
 
     def _browse_input(self) -> None:
@@ -312,12 +335,15 @@ class MainWindow(QMainWindow):
         )
 
     def _is_busy(self) -> bool:
-        return self._worker is not None and self._worker.isRunning()
+        return self._busy or (self._worker is not None and self._worker.isRunning())
 
     def _update_action_states(self) -> None:
         busy = self._is_busy()
         has_xml = self.active_musicxml_path is not None and self.active_musicxml_path.exists()
         self.convert_btn.setEnabled(not busy)
+        self.convert_btn.setText("Converting..." if busy else "Convert")
+        self.cancel_btn.setVisible(busy)
+        self.cancel_btn.setEnabled(busy and not self._cancelling)
         self.browse_input_btn.setEnabled(not busy)
         self.browse_output_btn.setEnabled(not busy)
         self.settings_btn.setEnabled(not busy)
@@ -325,6 +351,14 @@ class MainWindow(QMainWindow):
         self.reexport_btn.setEnabled(not busy and has_xml)
         self.open_output_btn.setEnabled(not busy)
         self.progress_bar.setVisible(busy)
+
+    def _update_elapsed_status(self) -> None:
+        if not self._busy:
+            self._elapsed_timer.stop()
+            return
+        elapsed = max(0, int(time.monotonic() - self._job_start_time))
+        prefix = "Cancelling..." if self._cancelling else self._job_label
+        self.status_label.setText(f"{prefix} ({elapsed}s elapsed)")
 
     def _start_inspect(self, path: Path) -> None:
         if self._inspect_worker is not None and self._inspect_worker.isRunning():
@@ -337,6 +371,8 @@ class MainWindow(QMainWindow):
         worker.start()
 
     def _on_inspected(self, parsed: ParsedScore) -> None:
+        if self._is_busy():
+            return
         self.staff_mapper.set_staves(parsed.staves, parsed.default_mapping, parsed.default_mapping)
         self.status_label.setText(
             f"Inspected {parsed.source_path.name}: {len(parsed.staves)} staff(ves), "
@@ -389,8 +425,11 @@ class MainWindow(QMainWindow):
     def _launch_worker(self, input_path: Path, options: JobOptions, reexport_only: bool) -> None:
         self.logs_text.clear()
         self.warnings_text.clear()
-        label = "Re-exporting MIDI..." if reexport_only else "Converting score..."
-        self.status_label.setText(label)
+        self._job_label = "Re-exporting MIDI..." if reexport_only else "Converting score..."
+        self._job_start_time = time.monotonic()
+        self._cancelling = False
+        self._busy = True
+        self.status_label.setText(f"{self._job_label} (0s elapsed)")
 
         worker = ConversionWorker(
             input_path=input_path,
@@ -401,15 +440,41 @@ class MainWindow(QMainWindow):
         )
         worker.log_line.connect(self._append_log)
         worker.completed.connect(self._on_conversion_completed)
+        worker.cancelled.connect(self._on_conversion_cancelled)
         worker.failed.connect(self._on_conversion_failed)
+        worker.finished.connect(self._on_worker_finished)
         self._worker = worker
         self._update_action_states()
+        if not reexport_only:
+            # Show streaming preprocessing / OMR logs immediately during conversion.
+            self.tabs.setCurrentIndex(1)
+        self._elapsed_timer.start()
         worker.start()
+
+    def cancel_conversion(self) -> None:
+        if self._worker is None or not self._worker.isRunning():
+            return
+        self._cancelling = True
+        self._append_log("Cancellation requested — stopping active process...")
+        self.status_label.setText("Cancelling...")
+        self._worker.cancel()
+        self._update_action_states()
+
+    def _finish_busy_state(self) -> None:
+        self._busy = False
+        self._cancelling = False
+        self._elapsed_timer.stop()
+
+    def _on_worker_finished(self) -> None:
+        if self._busy:
+            self._finish_busy_state()
+            self._update_action_states()
 
     def _append_log(self, line: str) -> None:
         self.logs_text.appendPlainText(line)
 
     def _on_conversion_completed(self, summary: RunSummary) -> None:
+        self._finish_busy_state()
         self.last_summary = summary
         self.active_musicxml_path = summary.artifacts.musicxml_path
         self.staff_mapper.set_staves(summary.staves, summary.applied_mapping)
@@ -456,7 +521,14 @@ class MainWindow(QMainWindow):
         self.tabs.setCurrentIndex(0)
         self._update_action_states()
 
+    def _on_conversion_cancelled(self) -> None:
+        self._finish_busy_state()
+        self._append_log("Conversion cancelled.")
+        self.status_label.setText("Conversion cancelled.")
+        self._update_action_states()
+
     def _on_conversion_failed(self, error_message: str) -> None:
+        self._finish_busy_state()
         self._append_log(f"ERROR: {error_message}")
         self.status_label.setText("Conversion failed — see Processing Logs.")
         self.tabs.setCurrentIndex(1)
@@ -477,9 +549,11 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Could Not Open MuseScore", str(exc))
 
     def closeEvent(self, event) -> None:
+        self._elapsed_timer.stop()
         if self._inspect_worker is not None and self._inspect_worker.isRunning():
             self._inspect_worker.wait(2000)
         if self._worker is not None and self._worker.isRunning():
+            self._worker.cancel()
             self._worker.wait(3000)
         super().closeEvent(event)
 
