@@ -396,3 +396,34 @@ def test_cli_inspect_convert_and_reexport(tmp_path: Path) -> None:
     )
     reexp_data = json.loads(reexp.stdout)
     assert reexp_data["measure_count"] == 4
+
+
+def test_multitrack_default_on_and_cli_no_multitrack(tmp_path: Path) -> None:
+    opts = JobOptions(output_dir=tmp_path / "default_opts")
+    assert opts.export_multitrack is True
+    summary = convert_musicxml(FIXTURE, opts)
+    assert summary.artifacts.multitrack_midi is not None
+    assert summary.artifacts.multitrack_midi.exists()
+
+    no_mt_dir = tmp_path / "no_mt"
+    conv = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "midi_piano_converter",
+            "convert",
+            str(FIXTURE),
+            "-o",
+            str(no_mt_dir),
+            "--song-name",
+            "single_only",
+            "--no-multitrack",
+            "--json",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    conv_data = json.loads(conv.stdout)
+    assert conv_data["artifacts"]["multitrack_midi"] is None
+    assert not (no_mt_dir / "single_only_multitrack.mid").exists()

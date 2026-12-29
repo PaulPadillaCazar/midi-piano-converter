@@ -25,6 +25,7 @@ class AppConfig:
     default_output_dir: str = field(
         default_factory=lambda: str(Path.home() / "Music" / "midi-piano-converter")
     )
+    pianoflow_url: str = ""
     omr_timeout_seconds: int = 600
     pdf_dpi: int = 250
     max_image_dimension: int = 2400
@@ -61,6 +62,7 @@ def load_config(path: Path | None = None) -> AppConfig:
         default_output_dir=str(
             raw.get("default_output_dir") or (Path.home() / "Music" / "midi-piano-converter")
         ),
+        pianoflow_url=str(raw.get("pianoflow_url") or "").strip(),
         omr_timeout_seconds=int(raw.get("omr_timeout_seconds", 600)),
         pdf_dpi=int(raw.get("pdf_dpi", 250)),
         max_image_dimension=int(raw.get("max_image_dimension", 2400)),

@@ -93,6 +93,11 @@ class SettingsDialog(QDialog):
         self.output_dir_edit = QLineEdit(config.default_output_dir)
         form.addRow("Default output folder:", self._with_dir_browse(self.output_dir_edit))
 
+        # PianoFlow web app URL
+        self.pianoflow_url_edit = QLineEdit(config.pianoflow_url)
+        self.pianoflow_url_edit.setPlaceholderText("https://... (optional web app URL for Open PianoFlow button)")
+        form.addRow("PianoFlow URL:", self.pianoflow_url_edit)
+
         # Numeric preprocessing / timeout options
         self.dpi_spin = QSpinBox()
         self.dpi_spin.setRange(100, 600)
@@ -171,6 +176,7 @@ class SettingsDialog(QDialog):
             musescore_command=_text_to_cmd(self.musescore_edit.text()),
             default_output_dir=self.output_dir_edit.text().strip()
             or str(Path.home() / "Music" / "midi-piano-converter"),
+            pianoflow_url=self.pianoflow_url_edit.text().strip(),
             omr_timeout_seconds=int(self.timeout_spin.value()),
             pdf_dpi=int(self.dpi_spin.value()),
             max_image_dimension=int(self.max_dim_spin.value()),

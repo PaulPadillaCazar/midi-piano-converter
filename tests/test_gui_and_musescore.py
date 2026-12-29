@@ -142,12 +142,30 @@ def test_settings_dialog_persists_config(qapp: QApplication, tmp_path: Path) -> 
     dlg.homr_device_combo.setCurrentIndex(1)  # "gpu"
     dlg.dpi_spin.setValue(300)
     dlg.musescore_edit.setText("flatpak run org.musescore.MuseScore")
+    dlg.pianoflow_url_edit.setText("https://pianoflow.example.com")
     dlg.accept_and_save()
 
     reloaded = load_config(cfg_path)
     assert reloaded.homr_device == "gpu"
     assert reloaded.pdf_dpi == 300
     assert reloaded.musescore_command == ["flatpak", "run", "org.musescore.MuseScore"]
+    assert reloaded.pianoflow_url == "https://pianoflow.example.com"
+
+
+def test_gui_multitrack_default_on_and_open_pianoflow(qapp: QApplication, tmp_path: Path) -> None:
+    from midi_piano_converter.config import save_config
+
+    cfg_path = tmp_path / "config.json"
+    save_config(AppConfig(pianoflow_url="https://pianoflow.example.com"), cfg_path)
+    win = MainWindow(config_path=cfg_path)
+    assert win.multitrack_cb.isChecked() is True
+
+    with patch("midi_piano_converter.gui.app.QDesktopServices.openUrl") as open_mock:
+        win.open_pianoflow()
+        open_mock.assert_called_once()
+        opened_url = open_mock.call_args.args[0].toString()
+        assert opened_url == "https://pianoflow.example.com"
+    win.close()
 
 
 def test_gui_shows_busy_progress_logs_and_cancel_immediately(qapp: QApplication, tmp_path: Path) -> None:

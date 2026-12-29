@@ -142,8 +142,8 @@ class MainWindow(QMainWindow):
         )
         opts_grid.addWidget(self.include_expression_cb, 1, 2, 1, 2)
 
-        self.multitrack_cb = QCheckBox("Also export multi-track MIDI (_multitrack.mid)")
-        self.multitrack_cb.setChecked(False)
+        self.multitrack_cb = QCheckBox("Also export multi-track MIDI (_multitrack.mid — PianoFlow ready)")
+        self.multitrack_cb.setChecked(True)
         opts_grid.addWidget(self.multitrack_cb, 2, 0, 1, 2)
 
         self.preprocess_cb = QCheckBox("Normalize photos / scanned PDFs (gentle deskew/contrast)")
@@ -190,6 +190,11 @@ class MainWindow(QMainWindow):
         self.open_output_btn = QPushButton("Open Output Folder")
         self.open_output_btn.clicked.connect(self._open_output_folder)
         action_row.addWidget(self.open_output_btn)
+
+        self.open_pianoflow_btn = QPushButton("Open PianoFlow")
+        self.open_pianoflow_btn.setToolTip("Open your PianoFlow web app in the browser (configure URL in Settings).")
+        self.open_pianoflow_btn.clicked.connect(self.open_pianoflow)
+        action_row.addWidget(self.open_pianoflow_btn)
 
         action_row.addStretch(1)
         root.addLayout(action_row)
@@ -312,6 +317,19 @@ class MainWindow(QMainWindow):
             else Path(self.output_dir_edit.text().strip() or self.config.default_output_dir)
         )
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(target)))
+
+    def open_pianoflow(self) -> None:
+        url = self.config.pianoflow_url.strip()
+        if not url:
+            dlg = SettingsDialog(self.config, config_path=self._config_path, parent=self)
+            if dlg.exec() == QDialog.DialogCode.Accepted:
+                self.config = dlg.result_config
+                url = self.config.pianoflow_url.strip()
+        if not url:
+            return
+        QDesktopServices.openUrl(QUrl(url))
+        self._append_log(f"[pianoflow] Opened {url}")
+        self.status_label.setText("Opened PianoFlow in browser — drag in _multitrack.mid to practice.")
 
     # --- Inspect / Convert / Re-export ---
     def _build_options(self, use_mapper_override: bool = True) -> JobOptions:

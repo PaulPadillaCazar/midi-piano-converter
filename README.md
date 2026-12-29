@@ -36,8 +36,11 @@ The OMR layer uses a pluggable `OMRAdapter` interface (`src/midi_piano_converter
 # Inspect detected staves, key/time/tempo, repeats, dynamics, pedal
 .venv/bin/piano-omr inspect path/to/score.musicxml
 
-# Convert MusicXML, PDF, or photo into retained .musicxml + synchronized MIDIs
-.venv/bin/piano-omr convert path/to/input.pdf -o ./output --multitrack
+# Convert MusicXML, PDF, or photo into retained .musicxml + synchronized MIDIs (_multitrack.mid on by default)
+.venv/bin/piano-omr convert path/to/input.pdf -o ./output
+
+# Opt out of multi-track MIDI if you only want separate RH/LH/both files
+.venv/bin/piano-omr convert path/to/input.pdf -o ./output --no-multitrack
 
 # Re-export MIDIs after editing the retained .musicxml in MuseScore
 .venv/bin/piano-omr reexport ./output/input.musicxml --include-expression
@@ -50,16 +53,17 @@ Every run retains the uncompressed intermediate `<song_name>.musicxml` alongside
 - `<song_name>_RH.mid`
 - `<song_name>_LH.mid`
 - `<song_name>_both.mid`
-- `<song_name>_multitrack.mid` *(optional toggle — MIDI Type 1 with Tempo/Meta, `Right Hand`, and `Left Hand` tracks)*
+- `<song_name>_multitrack.mid` *(default ON — MIDI Type 1 with Tempo/Meta, `Right Hand`, and `Left Hand` tracks, ready for one-file drag-and-drop into **PianoFlow**)*
 
 All outputs share an identical tempo/time/key map and total tick duration. Hand separation uses MusicXML staff/part structure (never a fixed Middle C cutoff); collapsed single-staff scores trigger a warning with an opt-in heuristic fallback.
 
-## Human-in-the-Loop MuseScore Round-Trip
+## Human-in-the-Loop MuseScore & PianoFlow Workflow
 
 1. Run **Convert** in the GUI.
 2. Review the **Run Summary**, **Warnings**, and **Detected Staves & Hand Mapping** (swap/override RH & LH staves if needed).
 3. Click **Open in MuseScore** to inspect or fix misread notes and save the `.musicxml`.
 4. Click **Re-export MIDI from this MusicXML** to regenerate synchronized `.mid` files immediately without re-running OMR.
+5. Click **Open PianoFlow** (configure `pianoflow_url` in **Settings…**) and drag `<song_name>_multitrack.mid` in to practice.
 
 ## Run Tests
 

@@ -73,6 +73,7 @@ def test_config_roundtrip(tmp_path: Path) -> None:
         homr_device="cpu",
         musescore_command=["flatpak", "run", "org.musescore.MuseScore"],
         default_output_dir=str(tmp_path / "out"),
+        pianoflow_url="https://example.com/pianoflow",
         omr_timeout_seconds=300,
         pdf_dpi=300,
         max_image_dimension=2000,

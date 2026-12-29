@@ -114,8 +114,9 @@ def _add_conversion_options(
     )
     parser.add_argument(
         "--multitrack",
-        action="store_true",
-        help="Also export <song_name>_multitrack.mid (MIDI Type 1).",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Also export <song_name>_multitrack.mid (MIDI Type 1; default: true).",
     )
     parser.add_argument(
         "--single-staff-fallback",

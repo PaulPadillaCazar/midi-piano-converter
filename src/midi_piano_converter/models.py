@@ -151,7 +151,7 @@ class JobOptions:
     expand_repeats: bool = True
     include_expression: bool = False
     neutral_velocity: int = 80
-    export_multitrack: bool = False
+    export_multitrack: bool = True
     staff_mapping: StaffMapping | None = None
     single_staff_fallback: Literal["none", "heuristic"] = "none"
     ticks_per_beat: int = 480
